@@ -43,6 +43,8 @@ export type StopSummary = {
 
 export type TripSummary = {
   id: number;
+  // Trasa, po které spoj jede (potřebuje ji správa spojů).
+  route_id: number;
   line: Line;
   direction: Direction;
   origin: StopSummary;
@@ -87,6 +89,7 @@ export type Departure = {
 // Jeden řádek jízdního řádu spoje tak, jak ho čteme z databáze.
 type TimetableRow = {
   trip_id: number;
+  route_id: number;
   trip_wheelchair_accessible: number;
   direction: Direction;
   line_id: number;
@@ -105,6 +108,7 @@ type TimetableRow = {
 const TIMETABLE_SELECT = `
   SELECT
     t.id AS trip_id,
+    t.route_id AS route_id,
     t.wheelchair_accessible AS trip_wheelchair_accessible,
     r.direction AS direction,
     l.id AS line_id, l.number AS line_number, l.name AS line_name,
@@ -144,6 +148,7 @@ function toSummary(rows: TimetableRow[]): TripSummary {
   const departure = toApiTime(first.departure_minutes);
   return {
     id: first.trip_id,
+    route_id: first.route_id,
     line: toLine(first),
     direction: first.direction,
     origin: toStop(first),
