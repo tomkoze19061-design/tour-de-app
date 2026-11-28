@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getRoutesOfLine, type Route } from "@/lib/routes";
 
 export type Line = {
   id: number;
@@ -27,7 +28,10 @@ export type Trip = {
   stops: TripStop[];
 };
 
-export type LineDetail = Line & { trips: Trip[] };
+// "trips" je podoba z fáze Linky (používá ji frontend), "routes" je
+// stejná informace ve tvaru trasy ze správy (id, line_id, direction,
+// stops: [{ stop_order, stop }]) -- tak, jak ji vrací /api/v1/routes/:id.
+export type LineDetail = Line & { trips: Trip[]; routes: Route[] };
 
 export function getAllLines(): Line[] {
   return db
@@ -70,7 +74,7 @@ export function getLineDetail(id: number): LineDetail | null {
     };
   });
 
-  return { ...line, trips };
+  return { ...line, trips, routes: getRoutesOfLine(id) };
 }
 
 export function getLinesByStopId(stopId: number): Line[] {

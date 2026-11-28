@@ -1,13 +1,12 @@
-// Administrátorský API klíč pro operace, které mění data zastávek
-// (POST, PUT, DELETE). Klient jej posílá jako "Authorization: Bearer <klíč>".
-const ADMIN_API_KEY = "Kyqc49jIM+5+D0Sed8ZQ671gxkd7W/bBTWjDtZ0Zrgk=";
+import { getUserFromRequest } from "@/lib/session";
 
+// Autorizace operací, které mění data (POST, PUT, DELETE u zastávek,
+// linek, tras a spojů).
+//
+// Od fáze 5 už neplatí sdílený API klíč z fází 2 a 3. Požadavek musí
+// nést platný token přihlášeného správce ("Authorization: Bearer <token>"),
+// který vydává POST /api/v1/auth/login. Chybějící, neplatný, prošlý
+// i odhlášený token => false a endpoint vrátí 401 dřív, než cokoliv změní.
 export function isAuthorized(request: Request): boolean {
-  const header = request.headers.get("authorization");
-  if (!header) return false;
-
-  const [scheme, token] = header.split(" ");
-  if (scheme !== "Bearer" || !token) return false;
-
-  return token === ADMIN_API_KEY;
+  return getUserFromRequest(request) !== null;
 }

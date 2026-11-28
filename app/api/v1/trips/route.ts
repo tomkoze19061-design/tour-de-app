@@ -1,0 +1,24 @@
+import { NextResponse } from "next/server";
+import { isAuthorized } from "@/lib/auth";
+import { getTripDetail } from "@/lib/timetables";
+import { createTrip, validateTripInput } from "@/lib/trips";
+import {
+  readJson,
+  unauthorizedResponse,
+  ValidationError,
+  validationErrorResponse,
+} from "@/lib/validation";
+
+// POST /api/v1/trips -- nový spoj { route_id, stops: [...] } s jízdním řádem.
+export async function POST(request: Request) {
+  if (!isAuthorized(request)) return unauthorizedResponse();
+
+  try {
+    const trip = validateTripInput(await readJson(request));
+    const id = createTrip(trip);
+    return NextResponse.json(getTripDetail(id), { status: 201 });
+  } catch (error) {
+    if (error instanceof ValidationError) return validationErrorResponse(error.details);
+    throw error;
+  }
+}

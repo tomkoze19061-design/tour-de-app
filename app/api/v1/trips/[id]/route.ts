@@ -1,17 +1,26 @@
 import { NextResponse } from "next/server";
+import { isAuthorized } from "@/lib/auth";
 import { parseStopId } from "@/lib/stops";
 import { getTripDetail } from "@/lib/timetables";
 import { isValidServiceDate } from "@/lib/time";
+import { deleteTrip, updateTrip, validateTripInput } from "@/lib/trips";
+import {
+  readJson,
+  unauthorizedResponse,
+  ValidationError,
+  validationErrorResponse,
+} from "@/lib/validation";
 
 type Params = { params: Promise<{ id: string }> };
+
+const invalidId = () => NextResponse.json({ error: "Invalid trip ID" }, { status: 400 });
+const notFound = () => NextResponse.json({ error: "Trip not found" }, { status: 404 });
 
 // Detail spoje: linka, směr a jízdní řád v pořadí trasy.
 // Volitelný parametr ?service_date=YYYY-MM-DD (viz lines/[id]/trips).
 export async function GET(request: Request, { params }: Params) {
   const id = parseStopId((await params).id);
-  if (id === null) {
-    return NextResponse.json({ error: "Invalid trip ID" }, { status: 400 });
-  }
+  if (id === null) return invalidId();
 
   const serviceDate = new URL(request.url).searchParams.get("service_date");
   if (!isValidServiceDate(serviceDate)) {
@@ -19,9 +28,31 @@ export async function GET(request: Request, { params }: Params) {
   }
 
   const trip = getTripDetail(id);
-  if (!trip) {
-    return NextResponse.json({ error: "Trip not found" }, { status: 404 });
-  }
+  return trip ? NextResponse.json(trip) : notFound();
+}
 
-  return NextResponse.json(trip);
+// Nahradí trasu i celý jízdní řád spoje.
+export async function PUT(request: Request, { params }: Params) {
+  if (!isAuthorized(request)) return unauthorizedResponse();
+
+  const id = parseStopId((await params).id);
+  if (id === null) return invalidId();
+
+  try {
+    const trip = validateTripInput(await readJson(request));
+    if (!updateTrip(id, trip)) return notFound();
+    return NextResponse.json(getTripDetail(id));
+  } catch (error) {
+    if (error instanceof ValidationError) return validationErrorResponse(error.details);
+    throw error;
+  }
+}
+
+export async function DELETE(request: Request, { params }: Params) {
+  if (!isAuthorized(request)) return unauthorizedResponse();
+
+  const id = parseStopId((await params).id);
+  if (id === null) return invalidId();
+
+  return deleteTrip(id) ? new NextResponse(null, { status: 204 }) : notFound();
 }

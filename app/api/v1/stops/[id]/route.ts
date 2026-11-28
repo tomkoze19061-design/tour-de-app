@@ -29,10 +29,7 @@ export async function GET(_request: Request, { params }: Params) {
 
 export async function PUT(request: Request, { params }: Params) {
   if (!isAuthorized(request)) {
-    return NextResponse.json(
-      { error: "Missing or invalid administrator API key" },
-      { status: 401 }
-    );
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { id: idParam } = await params;
@@ -67,10 +64,7 @@ export async function PUT(request: Request, { params }: Params) {
 
 export async function DELETE(request: Request, { params }: Params) {
   if (!isAuthorized(request)) {
-    return NextResponse.json(
-      { error: "Missing or invalid administrator API key" },
-      { status: 401 }
-    );
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { id: idParam } = await params;

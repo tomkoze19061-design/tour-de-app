@@ -17,10 +17,7 @@ export async function POST(request: Request) {
   // požadavek nesmí nijak ovlivnit stav databáze, i kdyby byla
   // data jinak platná.
   if (!isAuthorized(request)) {
-    return NextResponse.json(
-      { error: "Missing or invalid administrator API key" },
-      { status: 401 }
-    );
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   let body: unknown;
