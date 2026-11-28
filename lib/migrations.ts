@@ -113,6 +113,35 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    description: "uživatelé (správci) a jejich přihlášení",
+    up(db) {
+      db.exec(`
+        -- Heslo nikdy neukládáme v čitelné podobě, jen jeho hash
+        -- (scrypt s náhodnou solí, viz lib/password.ts).
+        CREATE TABLE users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT NOT NULL UNIQUE CHECK (length(username) BETWEEN 1 AND 100),
+          password_hash TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        -- Přihlášení (sessions): ke každému vydanému tokenu jeho
+        -- vlastník a konec platnosti. Ukládáme jen SHA-256 hash tokenu --
+        -- kdo by získal kopii databáze, nemůže se pomocí ní přihlásit.
+        -- Díky tabulce jde token při odhlášení skutečně zneplatnit.
+        CREATE TABLE sessions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          token_hash TEXT NOT NULL UNIQUE,
+          created_at INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL CHECK (expires_at > created_at)
+        );
+        CREATE INDEX sessions_expires_at ON sessions(expires_at);
+      `);
+    },
+  },
 ];
 
 export function runMigrations(db: Database.Database) {

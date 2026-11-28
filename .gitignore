@@ -39,6 +39,9 @@ yarn-error.log*
 # sqlite databáze (generuje se za běhu)
 *.db
 
+# lokální pomocné skripty
+/scripts-local/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

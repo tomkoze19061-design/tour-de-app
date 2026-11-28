@@ -4,6 +4,7 @@ import { runMigrations } from "@/lib/migrations";
 import { seedStops } from "@/lib/seedStops";
 import { seedNetwork } from "@/lib/seedNetwork";
 import { seedTimetables } from "@/lib/seedTimetables";
+import { seedAdmin } from "@/lib/seedAdmin";
 
 const dbPath = path.join(process.cwd(), "app.db");
 export const db = new Database(dbPath);
@@ -82,6 +83,7 @@ seedTeam.immediate();
 seedStops(db);
 seedNetwork(db);
 seedTimetables(db);
+seedAdmin(db);
 
 export function getTeamInfo() {
   const team = db.prepare("SELECT name FROM team LIMIT 1").get() as
