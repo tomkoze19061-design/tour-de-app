@@ -345,6 +345,11 @@ function LineDetailPanel({
                       <span className="ml-2 text-xs font-normal text-brand-black/60">
                         {tripCounts[route.id] ?? 0} spojů
                       </span>
+                      {(tripCounts[route.id] ?? 0) > 0 && (
+                        <span className="ml-2 rounded-full bg-brand-blue/10 px-2 py-0.5 text-xs font-normal text-brand-blue-dark">
+                          🔒 zastávky nelze měnit – po trase jezdí spoje
+                        </span>
+                      )}
                     </p>
                     <div className="flex gap-2">
                       <Button variant="secondary" onClick={() => setEditingRoute(route.id)}>Upravit</Button>
