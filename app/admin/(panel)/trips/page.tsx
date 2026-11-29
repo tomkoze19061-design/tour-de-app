@@ -51,6 +51,22 @@ type Row = {
 
 const DIRECTION_LABEL: Record<Direction, string> = { outbound: "tam", inbound: "zpět" };
 
+// Prázdný jízdní řád pro trasu: všechny její zastávky v pořadí trasy,
+// předvyplněné od 07:00 po 3 minutách.
+function rowsForRoute(route: Route): Row[] {
+  return route.stops.map((item, index) => {
+    const { time, nextDay } = fromMinutes(7 * 60 + index * 3);
+    return {
+      stop_id: item.stop.id,
+      name: item.stop.name,
+      arrival_time: time,
+      arrival_next_day: nextDay,
+      departure_time: time,
+      departure_next_day: nextDay,
+    };
+  });
+}
+
 const toMinutes = (time: string, nextDay: boolean) => {
   const [h, m] = time.split(":").map(Number);
   return (nextDay ? 1440 : 0) + h * 60 + m;
@@ -143,21 +159,7 @@ export default function AdminTripsPage() {
 
   function startNew() {
     if (!route) return;
-    // Nový spoj předvyplníme: odjezd v 07:00 a 3 minuty mezi zastávkami.
-    setEditing({
-      tripId: null,
-      rows: route.stops.map((item, index) => {
-        const { time, nextDay } = fromMinutes(7 * 60 + index * 3);
-        return {
-          stop_id: item.stop.id,
-          name: item.stop.name,
-          arrival_time: time,
-          arrival_next_day: nextDay,
-          departure_time: time,
-          departure_next_day: nextDay,
-        };
-      }),
-    });
+    setEditing({ tripId: null, rows: rowsForRoute(route) });
     setNotice(null);
   }
 
@@ -218,8 +220,15 @@ export default function AdminTripsPage() {
                   label="Trasa"
                   value={String(routeId ?? "")}
                   onChange={(value) => {
+                    const nextRoute = line.routes.find((item) => item.id === Number(value));
                     setRouteId(Number(value));
-                    setEditing(null);
+                    // Rozpracovaný nový spoj přepneme na zastávky nové trasy
+                    // (v jejím pořadí); úpravu existujícího spoje zavřeme.
+                    setEditing(
+                      editing && editing.tripId === null && nextRoute
+                        ? { tripId: null, rows: rowsForRoute(nextRoute) }
+                        : null
+                    );
                   }}
                   options={line.routes.map((item) => ({ value: String(item.id), label: routeLabel(item) }))}
                 />
