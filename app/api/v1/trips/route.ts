@@ -18,7 +18,8 @@ export async function POST(request: Request) {
     const id = createTrip(trip);
     return NextResponse.json(getTripDetail(id), { status: 201 });
   } catch (error) {
-    if (error instanceof ValidationError) return validationErrorResponse(error.details);
+    // Spoje vrací pro neplatná data 400 (viz zadání Správa spojů).
+    if (error instanceof ValidationError) return validationErrorResponse(error.details, 400);
     throw error;
   }
 }

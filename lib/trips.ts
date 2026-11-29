@@ -123,14 +123,31 @@ export function validateTripInput(body: unknown): PreparedTrip {
     });
   }
 
-  // Pořadí bereme z trasy. Časy musí jít v pořadí trasy po sobě --
-  // spoj nemůže na další zastávku přijet dřív, než odjel z předchozí.
-  prepared.sort((a, b) => a.position - b.position);
+  // Jízdní řád musí obsahovat každou zastávku trasy právě jednou a ve
+  // stejném pořadí jako trasa -- pořadí se nikdy tiše nepřehazuje.
+  if (routeStops && Array.isArray(stops) && errors.length === 0) {
+    const missing = [...routeStops.keys()].filter((stopId) => !seenStop(stops, stopId));
+    if (missing.length > 0) {
+      errors.push({
+        field: "stops",
+        message: `The timetable must contain every stop of the route; missing stops: ${missing.join(", ")}`,
+      });
+    }
+    for (let i = 1; i < prepared.length; i++) {
+      if (prepared[i].position < prepared[i - 1].position) {
+        errors.push({ field: `stops[${i}].stop_id`, message: "Stops must follow the order of the route" });
+        break;
+      }
+    }
+  }
+
+  // Časy musí jít v pořadí trasy po sobě (day_offset řeší přechod přes
+  // půlnoc) -- spoj nemůže přijet dřív, než odjel z předchozí zastávky.
   for (let i = 1; i < prepared.length; i++) {
     if (prepared[i].arrival < prepared[i - 1].departure) {
       errors.push({
-        field: "stops",
-        message: "Times must not go backwards along the route order",
+        field: `stops[${i}].arrival_time`,
+        message: "Arrival must not be earlier than departure from the previous stop",
       });
       break;
     }
@@ -142,6 +159,14 @@ export function validateTripInput(body: unknown): PreparedTrip {
     route_id: route_id as number,
     rows: prepared.map(({ route_stop_id, arrival, departure }) => ({ route_stop_id, arrival, departure })),
   };
+}
+
+function seenStop(stops: unknown[], stopId: number): boolean {
+  return stops.some((item) => isPlainObject(item) && item.stop_id === stopId);
+}
+
+export function tripExists(id: number): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM trips WHERE id = ?").get(id));
 }
 
 function insertStopTimes(tripId: number, trip: PreparedTrip) {

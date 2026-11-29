@@ -3,7 +3,7 @@ import { isAuthorized } from "@/lib/auth";
 import { parseStopId } from "@/lib/stops";
 import { getTripDetail } from "@/lib/timetables";
 import { isValidServiceDate } from "@/lib/time";
-import { deleteTrip, updateTrip, validateTripInput } from "@/lib/trips";
+import { deleteTrip, tripExists, updateTrip, validateTripInput } from "@/lib/trips";
 import {
   readJson,
   unauthorizedResponse,
@@ -37,13 +37,16 @@ export async function PUT(request: Request, { params }: Params) {
 
   const id = parseStopId((await params).id);
   if (id === null) return invalidId();
+  // Neexistující spoj je 404 bez ohledu na tělo požadavku.
+  if (!tripExists(id)) return notFound();
 
   try {
     const trip = validateTripInput(await readJson(request));
     if (!updateTrip(id, trip)) return notFound();
     return NextResponse.json(getTripDetail(id));
   } catch (error) {
-    if (error instanceof ValidationError) return validationErrorResponse(error.details);
+    // Spoje vrací pro neplatná data 400 (viz zadání Správa spojů).
+    if (error instanceof ValidationError) return validationErrorResponse(error.details, 400);
     throw error;
   }
 }
