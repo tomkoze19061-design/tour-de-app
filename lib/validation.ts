@@ -13,10 +13,11 @@ export class ValidationError extends Error {
   }
 }
 
-export function validationErrorResponse(details: FieldError[]) {
+// Správa dat (fáze 5) vrací pro neplatný obsah 422 Unprocessable Content.
+export function validationErrorResponse(details: FieldError[], status = 422) {
   return NextResponse.json(
     { error: "Invalid request data", details },
-    { status: 400 }
+    { status }
   );
 }
 

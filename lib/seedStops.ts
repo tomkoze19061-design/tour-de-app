@@ -46,10 +46,10 @@ export function seedStops(db: Database.Database) {
 
   const insert = db.prepare(`
     INSERT INTO stops (
-      id, name, image_url, is_transfer, x, y,
+      id, name, image_url, is_transfer, x, y, map_x, map_y,
       wheelchair_accessible, has_shelter, has_bench,
       has_ticket_machine, has_display
-    ) VALUES (@id, @name, @image_url, @is_transfer, @x, @y,
+    ) VALUES (@id, @name, @image_url, @is_transfer, @x, @y, @x, @y,
       @wheelchair_accessible, @has_shelter, @has_bench,
       @has_ticket_machine, @has_display)
   `);

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import {
-  getAllStops,
-  createStop,
-  toApiStop,
-  validateStopInput,
-} from "@/lib/stops";
+import { getAllStops, createStop, toApiStop, validateStopFields } from "@/lib/stops";
 import { isAuthorized } from "@/lib/auth";
+import {
+  readJson,
+  unauthorizedResponse,
+  ValidationError,
+  validationErrorResponse,
+} from "@/lib/validation";
 
 export async function GET() {
   const stops = getAllStops();
@@ -16,27 +17,15 @@ export async function POST(request: Request) {
   // Autorizaci ověřujeme jako úplně první krok -- neautorizovaný
   // požadavek nesmí nijak ovlivnit stav databáze, i kdyby byla
   // data jinak platná.
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!isAuthorized(request)) return unauthorizedResponse();
 
-  let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    // Pole "id" generuje databáze -- pokud ho klient pošle, je to pole
+    // mimo specifikaci a vstup se odmítne (422 se seznamem chyb).
+    const input = validateStopFields(await readJson(request));
+    return NextResponse.json(toApiStop(createStop(input)), { status: 201 });
+  } catch (error) {
+    if (error instanceof ValidationError) return validationErrorResponse(error.details);
+    throw error;
   }
-
-  // Pole "id" generuje aplikace/databáze -- pokud ho klient přesto
-  // pošle, jde o pole mimo specifikaci a vstup je neplatný.
-  const input = validateStopInput(body);
-  if (!input) {
-    return NextResponse.json(
-      { error: "Invalid input data" },
-      { status: 400 }
-    );
-  }
-
-  const stop = createStop(input);
-  return NextResponse.json(toApiStop(stop), { status: 201 });
 }

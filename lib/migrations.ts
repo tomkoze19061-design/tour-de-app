@@ -142,6 +142,22 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    description: "poloha zastávky na mapě může být neznámá (null)",
+    up(db) {
+      // Sloupce x a y jsou NOT NULL. Změnit je by v SQLite znamenalo
+      // přestavět celou tabulku stops -- a na ni odkazují trasy s
+      // ON DELETE CASCADE, takže by její smazání vzalo trasy s sebou.
+      // Proto přidáme nové sloupce s povolenou hodnotou null a polohu do
+      // nich převezmeme. Staré x/y zůstávají jen kvůli kompatibilitě.
+      db.exec(`
+        ALTER TABLE stops ADD COLUMN map_x REAL;
+        ALTER TABLE stops ADD COLUMN map_y REAL;
+        UPDATE stops SET map_x = x, map_y = y;
+      `);
+    },
+  },
 ];
 
 export function runMigrations(db: Database.Database) {
