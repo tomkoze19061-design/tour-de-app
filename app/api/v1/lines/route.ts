@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
-import { getAllLines, createLine, validateLineInput } from "@/lib/lines";
+import { getAllLines, createLine, validateLineFields } from "@/lib/lines";
 import { isAuthorized } from "@/lib/auth";
+import {
+  readJson,
+  unauthorizedResponse,
+  ValidationError,
+  validationErrorResponse,
+} from "@/lib/validation";
 
 export async function GET() {
   return NextResponse.json(getAllLines());
@@ -9,27 +15,14 @@ export async function GET() {
 export async function POST(request: Request) {
   // Autorizace se ověřuje jako první -- neautorizovaný požadavek
   // nesmí nijak ovlivnit stav databáze.
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!isAuthorized(request)) return unauthorizedResponse();
 
-  let body: unknown;
   try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid request data" },
-      { status: 400 }
-    );
+    const input = validateLineFields(await readJson(request));
+    return NextResponse.json(createLine(input), { status: 201 });
+  } catch (error) {
+    // Linky a trasy vrací pro neplatná data 400 (viz Swagger fáze 5).
+    if (error instanceof ValidationError) return validationErrorResponse(error.details, 400);
+    throw error;
   }
-
-  const input = validateLineInput(body);
-  if (!input) {
-    return NextResponse.json(
-      { error: "Invalid request data" },
-      { status: 400 }
-    );
-  }
-
-  return NextResponse.json(createLine(input), { status: 201 });
 }

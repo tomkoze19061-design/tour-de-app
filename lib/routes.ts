@@ -87,14 +87,15 @@ export function validateRouteInput(body: unknown): RouteInput {
   } else if (!stop_ids.every(isPositiveInt)) {
     errors.push({ field: "stop_ids", message: "Every stop ID must be a positive integer" });
   } else if (new Set(stop_ids).size !== stop_ids.length) {
-    errors.push({ field: "stop_ids", message: "A stop can appear on a route only once" });
+    const duplicate = stop_ids.find((id, index) => stop_ids.indexOf(id) !== index);
+    errors.push({ field: "stop_ids", message: `Stop ${duplicate} appears on the route more than once` });
   } else {
     const exists = db.prepare("SELECT 1 FROM stops WHERE id = ?");
-    stop_ids.forEach((stopId, index) => {
+    for (const stopId of stop_ids) {
       if (!exists.get(stopId)) {
-        errors.push({ field: `stop_ids[${index}]`, message: "Stop does not exist" });
+        errors.push({ field: "stop_ids", message: `Stop ${stopId} does not exist` });
       }
-    });
+    }
   }
 
   if (errors.length > 0) throw new ValidationError(errors);
@@ -157,6 +158,23 @@ export function updateRoute(id: number, input: RouteInput): Route | null {
 }
 
 export function deleteRoute(id: number): boolean {
-  // Spoje trasy a jejich jízdní řády se smažou kaskádou.
   return db.prepare("DELETE FROM routes WHERE id = ?").run(id).changes > 0;
+}
+
+export function routeExists(id: number): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM routes WHERE id = ?").get(id));
+}
+
+// Trasa, po které už jezdí spoje, nesmí změnit zastávky ani jejich
+// pořadí (jízdní řády spojů by přestaly sedět) a nejde ani smazat.
+export function routeHasTrips(id: number): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM trips WHERE route_id = ? LIMIT 1").get(id));
+}
+
+export function routeStopIds(id: number): number[] {
+  return (
+    db
+      .prepare("SELECT stop_id FROM route_stops WHERE route_id = ? ORDER BY position")
+      .all(id) as { stop_id: number }[]
+  ).map((row) => row.stop_id);
 }

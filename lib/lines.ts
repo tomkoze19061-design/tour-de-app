@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { getRoutesOfLine, type Route } from "@/lib/routes";
+import { isPlainObject, ValidationError, type FieldError } from "@/lib/validation";
 
 export type Line = {
   id: number;
@@ -114,15 +115,55 @@ export function updateLine(id: number, input: LineInput): Line | null {
 }
 
 export function deleteLine(id: number): boolean {
-  // Trasy a jejich zastávky se smažou kaskádou (cizí klíče).
   const result = db.prepare("DELETE FROM lines WHERE id = ?").run(id);
   return result.changes > 0;
+}
+
+// Linku s trasami nesmažeme (API vrátí 409) -- smazání by kaskádou
+// vzalo trasy i jejich spoje. Správce musí nejdřív smazat trasy.
+export function lineHasRoutes(id: number): boolean {
+  return Boolean(db.prepare("SELECT 1 FROM routes WHERE line_id = ? LIMIT 1").get(id));
 }
 
 // --- Validace vstupu podle Lines.yaml ---
 
 const ALLOWED_LINE_INPUT_KEYS = new Set(["number", "name", "type", "color"]);
 const COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+
+// Ověří vstup linky a vrátí chyby po polích (API pak vrátí 400
+// s "details" podle phase-5-lines-routes.openapi.yaml).
+export function validateLineFields(body: unknown): LineInput {
+  if (!isPlainObject(body)) {
+    throw new ValidationError([{ field: "body", message: "Expected a JSON object" }]);
+  }
+
+  const errors: FieldError[] = [];
+  for (const key of Object.keys(body)) {
+    if (!ALLOWED_LINE_INPUT_KEYS.has(key)) errors.push({ field: key, message: "Unknown field" });
+  }
+
+  const limits = { number: 20, name: 255, type: 50 } as const;
+  for (const field of ["number", "name", "type"] as const) {
+    const value = body[field];
+    if (typeof value !== "string" || value.trim().length < 1) {
+      errors.push({ field, message: "Required, must be a non-empty string" });
+    } else if (value.length > limits[field]) {
+      errors.push({ field, message: `Must be at most ${limits[field]} characters long` });
+    }
+  }
+
+  if (typeof body.color !== "string" || !COLOR_PATTERN.test(body.color)) {
+    errors.push({ field: "color", message: "Must be a hex color like #F4C542" });
+  }
+
+  if (errors.length > 0) throw new ValidationError(errors);
+  return {
+    number: body.number as string,
+    name: body.name as string,
+    type: body.type as string,
+    color: body.color as string,
+  };
+}
 
 // Vrátí ověřený LineInput, nebo null, pokud vstup neodpovídá
 // specifikaci (chybějící/špatný typ pole, příliš dlouhý text, špatná

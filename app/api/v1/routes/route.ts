@@ -17,7 +17,8 @@ export async function POST(request: Request) {
     const input = validateRouteInput(await readJson(request));
     return NextResponse.json(createRoute(input), { status: 201 });
   } catch (error) {
-    if (error instanceof ValidationError) return validationErrorResponse(error.details);
+    // Trasy vrací pro neplatná data 400 (viz Swagger fáze 5).
+    if (error instanceof ValidationError) return validationErrorResponse(error.details, 400);
     throw error;
   }
 }
