@@ -17,6 +17,11 @@ export function parseSourceTime(value: string): number | null {
   return hours * 60 + Number(match[2]);
 }
 
+// Dnešní datum v kampusu (Europe/Prague) ve formátu YYYY-MM-DD.
+export function todayInCampus(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" }).format(new Date());
+}
+
 // Ověří parametr service_date (den provozu ve formátu YYYY-MM-DD).
 // Vrátí true, pokud parametr chybí nebo je to skutečné datum;
 // false pro nesmysly jako "2026-13-45" nebo "abc".

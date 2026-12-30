@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { Line, LineDetail } from "@/lib/lines";
 import type { TripSummary } from "@/lib/timetables";
 import LineBadge from "@/components/LineBadge";
 import LineTrips from "@/components/LineTrips";
+import DateSwitcher from "@/components/DateSwitcher";
+import { NoticeList } from "@/components/Notices";
+import { noticesOnDate, toNoticeRef } from "@/lib/restrictions";
+import { useServiceDate } from "@/lib/useServiceDate";
 import { lineTypeLabel, readableTextColor } from "@/lib/lineDisplay";
 
 type State =
@@ -17,7 +21,17 @@ type State =
 const GENERIC_ERROR = "Linku se nepodařilo načíst. Zkuste to prosím znovu.";
 
 export default function LineDetailPage() {
+  // useSearchParams (zvolený den) vyžaduje Suspense.
+  return (
+    <Suspense>
+      <LineDetailPageContent />
+    </Suspense>
+  );
+}
+
+function LineDetailPageContent() {
   const params = useParams<{ id: string }>();
+  const { date, suffix } = useServiceDate();
   const [state, setState] = useState<State>({ status: "loading" });
   const [activeTripId, setActiveTripId] = useState<number | null>(null);
   // Pro každou zastávku: ostatní linky, na které se tam dá přestoupit.
@@ -30,7 +44,7 @@ export default function LineDetailPage() {
   useEffect(() => {
     let cancelled = false;
 
-    fetch(`/api/v1/lines/${params.id}/trips`)
+    fetch(`/api/v1/lines/${params.id}/trips?service_date=${date}`)
       .then((res) => {
         if (!res.ok) throw new Error();
         return res.json();
@@ -45,7 +59,7 @@ export default function LineDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [params.id]);
+  }, [params.id, date]);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,6 +166,14 @@ export default function LineDetailPage() {
         </div>
       </div>
 
+      <DateSwitcher />
+      <NoticeList
+        notices={noticesOnDate(date).filter((n) => n.lineNumbers.includes(line.number)).map(toNoticeRef)}
+      />
+      {line.number === "X" && (
+        <p className="mt-3 text-sm text-brand-black/70">Linka X jezdí jen o výlukových nocích.</p>
+      )}
+
       {line.trips.length === 0 || !activeTrip ? (
         <p className="mt-8 text-brand-black/70">
           Tato linka zatím nemá zadanou žádnou trasu.
@@ -196,7 +218,7 @@ export default function LineDetailPage() {
           <p className="mt-6 text-sm text-brand-black/70">
             {activeTrip.stops[0]?.name} → {activeTrip.direction} ·{" "}
             {activeTrip.stops.length}{" "}
-            {activeTrip.stops.length < 5 ? "zastávky" : "zastávek"}
+            {activeTrip.stops.length < 5 ? "zastávky" : "zastávek"} (běžná trasa, změny v daný den ukazuje detail spoje)
           </p>
 
           <ol className="mt-4">
@@ -229,7 +251,7 @@ export default function LineDetailPage() {
                   </div>
 
                   <Link
-                    href={`/stops/${stop.id}`}
+                    href={`/stops/${stop.id}${suffix}`}
                     className="group my-1 flex flex-1 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-3 transition hover:bg-brand-blue/5"
                   >
                     <span
@@ -265,6 +287,7 @@ export default function LineDetailPage() {
           </ol>
 
           <LineTrips
+            suffix={suffix}
             trips={lineTrips}
             direction={activeTrip.direction_type}
             directionLabel={activeTrip.direction}

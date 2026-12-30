@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   try {
     const trip = validateTripInput(await readJson(request));
     const id = createTrip(trip);
-    return NextResponse.json(getTripDetail(id), { status: 201 });
+    return NextResponse.json(getTripDetail(id, null), { status: 201 });
   } catch (error) {
     // Spoje vrací pro neplatná data 400 (viz zadání Správa spojů).
     if (error instanceof ValidationError) return validationErrorResponse(error.details, 400);

@@ -86,7 +86,8 @@ export function getLinesByStopId(stopId: number): Line[] {
        FROM lines l
        JOIN routes r ON r.line_id = l.id
        JOIN route_stops rs ON rs.route_id = r.id
-       WHERE rs.stop_id = ?
+       -- dočasná linka X není trvalou linkou zastávky
+       WHERE rs.stop_id = ? AND l.number <> 'X'
        ORDER BY l.id`
     )
     .all(stopId) as Line[];

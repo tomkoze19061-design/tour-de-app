@@ -1,36 +1,24 @@
 import { db } from "@/lib/db";
 import type { Line } from "@/lib/lines";
+import {
+  allNotices,
+  applyRestrictions,
+  unrestricted,
+  type AdjustedTrip,
+  type NoticeRef,
+  type Platform,
+  type StopMode,
+} from "@/lib/restrictions";
 import { toApiTime } from "@/lib/time";
 
 // Datová vrstva pro spoje a jízdní řády.
 //
-// Základ odpovědí je podle docs/api/phase-4-timetables.openapi.yaml.
-// Automatické testy úkolu ale ověřují rozšířenou podobu kontraktu, která
-// navíc obsahuje bezbariérovost spoje, nástupiště, typ nástupu/výstupu
-// a oznámení k provozu (service_notices) a parametr service_date. Tato
-// pole vracíme také; data pro oznámení a nástupiště zatím ve zdroji
-// nejsou, proto jsou prázdná (null / []).
+// Základ odpovědí je podle docs/api/phase-4-timetables.openapi.yaml, fáze 6
+// přidává datum provozu (service_date) a omezení z lib/restrictions.ts.
+// Funkce s date = null vracejí základní jízdní řád bez omezení (správa).
+// Pole boarding_type, alighting_type a service_notices zůstávají z fáze 4.
 
 export type Direction = "outbound" | "inbound";
-
-export type ServiceNotice = {
-  code:
-    | "service_terminates_early"
-    | "stop_not_served"
-    | "diversion"
-    | "request_stop"
-    | "display_unavailable"
-    | "limited_wheelchair_access"
-    | "temporary_platform"
-    | "night_service";
-  message: string;
-};
-
-export type Platform = {
-  name: string;
-  is_temporary: boolean;
-  location_note?: string | null;
-} | null;
 
 export type BoardingType = "regular" | "request_stop" | "not_available";
 export type AlightingType = "regular" | "notify_driver" | "not_available";
@@ -52,7 +40,8 @@ export type TripSummary = {
   departure_time: string;
   departure_day_offset: number;
   wheelchair_accessible: boolean;
-  service_notices: ServiceNotice[];
+  service_notices: never[];
+  notices: NoticeRef[];
 };
 
 export type TripStopTime = {
@@ -62,10 +51,12 @@ export type TripStopTime = {
   arrival_day_offset: number;
   departure_time: string;
   departure_day_offset: number;
+  stop_mode: StopMode;
   platform: Platform;
   boarding_type: BoardingType;
   alighting_type: AlightingType;
-  service_notices: ServiceNotice[];
+  service_notices: never[];
+  notices: NoticeRef[];
 };
 
 export type TripDetail = TripSummary & { stops: TripStopTime[] };
@@ -79,11 +70,13 @@ export type Departure = {
   arrival_day_offset: number;
   departure_time: string;
   departure_day_offset: number;
+  stop_mode: StopMode;
   platform: Platform;
   boarding_type: BoardingType;
   alighting_type: AlightingType;
   wheelchair_accessible: boolean;
-  service_notices: ServiceNotice[];
+  service_notices: never[];
+  notices: NoticeRef[];
 };
 
 // Jeden řádek jízdního řádu spoje tak, jak ho čteme z databáze.
@@ -135,39 +128,65 @@ function toLine(row: TimetableRow): Line {
   };
 }
 
-function toStop(row: TimetableRow): StopSummary {
-  return { id: row.stop_id, name: row.stop_name, image_url: row.stop_image_url };
+function findStop(name: string): StopSummary | undefined {
+  return db.prepare("SELECT id, name, image_url FROM stops WHERE name = ?").get(name) as StopSummary | undefined;
 }
 
-// Řádky jízdního řádu (už seřazené podle pořadí na trase) -> přehled spoje.
-// Výchozí a cílová zastávka jsou první a poslední zastávka, kterou spoj
-// skutečně obsluhuje; čas odjezdu je odjezd z výchozí zastávky.
-function toSummary(rows: TimetableRow[]): TripSummary {
+// Řádky jednoho spoje -> jeho podoba v daný den (null = nejede).
+function adjust(rows: TimetableRow[], date: string | null): AdjustedTrip | null {
   const first = rows[0];
-  const last = rows[rows.length - 1];
-  const departure = toApiTime(first.departure_minutes);
-  return {
-    id: first.trip_id,
-    route_id: first.route_id,
-    line: toLine(first),
+  const base = {
+    lineNumber: first.line_number,
     direction: first.direction,
-    origin: toStop(first),
-    destination: toStop(last),
+    wheelchairAccessible: Boolean(first.trip_wheelchair_accessible),
+    stops: rows.map((row) => ({
+      id: row.stop_id,
+      name: row.stop_name,
+      image_url: row.stop_image_url,
+      arrival: row.arrival_minutes,
+      departure: row.departure_minutes,
+    })),
+  };
+  return date === null ? unrestricted(base) : applyRestrictions(base, date, findStop);
+}
+
+const pickStop = (stop: StopSummary): StopSummary => ({
+  id: stop.id,
+  name: stop.name,
+  image_url: stop.image_url,
+});
+
+// Výchozí a cílová zastávka jsou první a poslední zastávka, kterou spoj
+// v daný den obsluhuje; čas odjezdu je odjezd z výchozí zastávky.
+function toSummary(row: TimetableRow, trip: AdjustedTrip): TripSummary {
+  const first = trip.stops[0];
+  const last = trip.stops[trip.stops.length - 1];
+  const departure = toApiTime(first.departure);
+  return {
+    id: row.trip_id,
+    route_id: row.route_id,
+    line: toLine(row),
+    direction: row.direction,
+    origin: pickStop(first),
+    destination: pickStop(last),
     departure_time: departure.time,
     departure_day_offset: departure.dayOffset,
-    wheelchair_accessible: Boolean(first.trip_wheelchair_accessible),
+    wheelchair_accessible: trip.wheelchairAccessible,
     service_notices: [],
+    notices: allNotices(trip),
   };
 }
 
-// Na výchozí zastávce spoje se nevystupuje a na konečné nenastupuje;
-// jinde je nástup i výstup běžný.
-function boardingType(index: number, count: number): BoardingType {
-  return index === count - 1 ? "not_available" : "regular";
+// Na výchozí zastávce spoje se nevystupuje, na konečné nenastupuje a kde
+// spoj projíždí, nelze ani jedno.
+function boardingType(index: number, count: number, mode: StopMode): BoardingType {
+  if (index === count - 1 || mode === "pass_through") return "not_available";
+  return mode === "request_stop" ? "request_stop" : "regular";
 }
 
-function alightingType(index: number): AlightingType {
-  return index === 0 ? "not_available" : "regular";
+function alightingType(index: number, mode: StopMode): AlightingType {
+  if (index === 0 || mode === "pass_through") return "not_available";
+  return mode === "request_stop" ? "notify_driver" : "regular";
 }
 
 function groupByTrip(rows: TimetableRow[]): Map<number, TimetableRow[]> {
@@ -180,9 +199,9 @@ function groupByTrip(rows: TimetableRow[]): Map<number, TimetableRow[]> {
   return map;
 }
 
-// Všechny spoje linky, chronologicky podle odjezdu z výchozí zastávky.
-// Spoj ve 23:52 tak zůstane posledním večerním spojem.
-export function getLineTrips(lineId: number): TripSummary[] {
+// Spoje linky jedoucí v daný den, chronologicky podle odjezdu z výchozí
+// zastávky. Spoj ve 23:52 tak zůstane posledním večerním spojem.
+export function getLineTrips(lineId: number, date: string | null): TripSummary[] {
   const rows = db
     .prepare(
       `${TIMETABLE_SELECT}
@@ -192,15 +211,15 @@ export function getLineTrips(lineId: number): TripSummary[] {
     .all(lineId) as TimetableRow[];
 
   return [...groupByTrip(rows).values()]
-    .map((tripRows) => ({
-      summary: toSummary(tripRows),
-      start: tripRows[0].departure_minutes,
-    }))
+    .flatMap((tripRows) => {
+      const trip = adjust(tripRows, date);
+      return trip ? [{ summary: toSummary(tripRows[0], trip), start: trip.stops[0].departure }] : [];
+    })
     .sort((a, b) => a.start - b.start || a.summary.id - b.summary.id)
     .map((t) => t.summary);
 }
 
-export function getTripDetail(tripId: number): TripDetail | null {
+export function getTripDetail(tripId: number, date: string | null): TripDetail | null {
   const rows = db
     .prepare(
       `${TIMETABLE_SELECT}
@@ -210,76 +229,76 @@ export function getTripDetail(tripId: number): TripDetail | null {
     .all(tripId) as TimetableRow[];
 
   if (rows.length === 0) return null;
+  const trip = adjust(rows, date);
+  if (!trip) return null;
 
   return {
-    ...toSummary(rows),
-    stops: rows.map((row, index) => {
-      const arrival = toApiTime(row.arrival_minutes);
-      const departure = toApiTime(row.departure_minutes);
+    ...toSummary(rows[0], trip),
+    stops: trip.stops.map((stop, index) => {
+      const arrival = toApiTime(stop.arrival);
+      const departure = toApiTime(stop.departure);
       return {
-        stop_order: row.position,
-        stop: toStop(row),
+        stop_order: index + 1,
+        stop: pickStop(stop),
         arrival_time: arrival.time,
         arrival_day_offset: arrival.dayOffset,
         departure_time: departure.time,
         departure_day_offset: departure.dayOffset,
-        platform: null,
-        boarding_type: boardingType(index, rows.length),
-        alighting_type: alightingType(index),
+        stop_mode: stop.mode,
+        platform: stop.platform,
+        boarding_type: boardingType(index, trip.stops.length, stop.mode),
+        alighting_type: alightingType(index, stop.mode),
         service_notices: [],
+        notices: stop.notices,
       };
     }),
   };
 }
 
-// Odjezdy ze zastávky napříč všemi linkami, seřazené podle času
-// odjezdu (ne příjezdu -- spoj, který přijede první, může odjet až
-// po jiném). Spoje, které na zastávce končí, nevracíme: odtud už
-// nikam neodjíždějí, takže do přehledu odjezdů nepatří.
-export function getStopDepartures(stopId: number): Departure[] {
+// Odjezdy ze zastávky napříč všemi linkami, seřazené podle času odjezdu
+// (ne příjezdu). Spoje, které na zastávce končí nebo ji jen projíždějí,
+// nevracíme. Bereme všechny spoje, protože objížďka může spoj přivést i na
+// zastávku, která na jeho běžné trase není.
+export function getStopDepartures(stopId: number, date: string): Departure[] {
   const rows = db
-    .prepare(
-      `${TIMETABLE_SELECT}
-       WHERE t.id IN (
-         SELECT st2.trip_id
-         FROM stop_times st2
-         JOIN route_stops rs2 ON rs2.id = st2.route_stop_id
-         WHERE rs2.stop_id = ?
-       )
-       ORDER BY t.id, rs.position`
-    )
-    .all(stopId) as TimetableRow[];
+    .prepare(`${TIMETABLE_SELECT} ORDER BY t.id, rs.position`)
+    .all() as TimetableRow[];
 
   const departures: { departure: Departure; sortKey: number; arrival: number }[] = [];
 
   for (const tripRows of groupByTrip(rows).values()) {
-    const index = tripRows.findIndex((row) => row.stop_id === stopId);
-    const isLastStop = index === tripRows.length - 1;
-    if (index === -1 || isLastStop) continue;
+    const trip = adjust(tripRows, date);
+    if (!trip) continue;
+    const index = trip.stops.findIndex((s) => s.id === stopId);
+    if (index === -1 || index === trip.stops.length - 1) continue;
 
-    const here = tripRows[index];
-    const last = tripRows[tripRows.length - 1];
-    const arrival = toApiTime(here.arrival_minutes);
-    const departure = toApiTime(here.departure_minutes);
+    const here = trip.stops[index];
+    if (here.mode === "pass_through") continue;
+
+    const row = tripRows[0];
+    const arrival = toApiTime(here.arrival);
+    const departure = toApiTime(here.departure);
 
     departures.push({
       departure: {
-        trip_id: here.trip_id,
-        line: toLine(here),
-        direction: here.direction,
-        destination: toStop(last),
+        trip_id: row.trip_id,
+        line: toLine(row),
+        direction: row.direction,
+        destination: pickStop(trip.stops[trip.stops.length - 1]),
         arrival_time: arrival.time,
         arrival_day_offset: arrival.dayOffset,
         departure_time: departure.time,
         departure_day_offset: departure.dayOffset,
-        platform: null,
-        boarding_type: boardingType(index, tripRows.length),
-        alighting_type: alightingType(index),
-        wheelchair_accessible: Boolean(here.trip_wheelchair_accessible),
+        stop_mode: here.mode,
+        platform: here.platform,
+        boarding_type: boardingType(index, trip.stops.length, here.mode),
+        alighting_type: alightingType(index, here.mode),
+        wheelchair_accessible: trip.wheelchairAccessible,
         service_notices: [],
+        notices: [...trip.notices, ...here.notices],
       },
-      sortKey: here.departure_minutes,
-      arrival: here.arrival_minutes,
+      sortKey: here.departure,
+      arrival: here.arrival,
     });
   }
 

@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
 import type { ApiStop } from "@/lib/stops";
 import type { Line } from "@/lib/lines";
 import LineLinks from "@/components/LineLinks";
 import StopDepartures from "@/components/StopDepartures";
+import DateSwitcher from "@/components/DateSwitcher";
+import { NoticeList } from "@/components/Notices";
+import { noticesOnDate, toNoticeRef } from "@/lib/restrictions";
+import { useServiceDate } from "@/lib/useServiceDate";
 
 type State =
   | { status: "loading" }
@@ -14,7 +18,17 @@ type State =
   | { status: "ok"; stop: ApiStop };
 
 export default function StopDetailPage() {
+  // useSearchParams (zvolený den) vyžaduje Suspense.
+  return (
+    <Suspense>
+      <StopDetailPageContent />
+    </Suspense>
+  );
+}
+
+function StopDetailPageContent() {
   const params = useParams<{ id: string }>();
+  const { date, suffix } = useServiceDate();
   const [state, setState] = useState<State>({ status: "loading" });
   // Linky na zastávce jsou doplňková informace -- když se nenačtou,
   // detail zastávky se zobrazí i tak.
@@ -114,6 +128,11 @@ export default function StopDetailPage() {
         {stop.name}
       </h1>
 
+      <DateSwitcher />
+      <NoticeList
+        notices={noticesOnDate(date).filter((n) => n.stopNames.includes(stop.name)).map(toNoticeRef)}
+      />
+
       {stop.image_url && (
         <div className="relative mt-6 h-64 w-full overflow-hidden rounded-xl bg-brand-blue/5">
           <Image
@@ -164,7 +183,7 @@ export default function StopDetailPage() {
         )}
       </section>
 
-      <StopDepartures stopId={params.id} />
+      <StopDepartures key={date} stopId={params.id} date={date} suffix={suffix} />
     </div>
   );
 }

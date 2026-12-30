@@ -23,6 +23,9 @@ export default function Header() {
           <Link href="/lines" className="hover:text-brand-green">
             Linky
           </Link>
+          <Link href="/notices" className="hover:text-brand-green">
+            Dopravní novinky
+          </Link>
         </nav>
       </div>
     </header>

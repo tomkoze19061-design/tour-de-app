@@ -40,7 +40,7 @@ export function useStopLines(): {
 
         const map = new Map<number, Line[]>();
         for (const detail of details) {
-          if (!detail) continue;
+          if (!detail || detail.number === "X") continue; // X je jen dočasná
           const { trips, ...line } = detail;
           const stopIds = new Set(
             trips.flatMap((t) => t.stops.map((s) => s.id))

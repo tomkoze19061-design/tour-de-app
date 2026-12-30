@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Departure } from "@/lib/timetables";
 import { readableTextColor } from "@/lib/lineDisplay";
+import { NoticeTags, StopStatus } from "@/components/Notices";
+import { todayInCampus } from "@/lib/time";
 
-type Props = { stopId: string };
+type Props = { stopId: string; date: string; suffix: string };
 
 // Čas z API (HH:MM + počet dní navíc) -> minuty od začátku provozního dne.
 function toMinutes(time: string, dayOffset: number): number {
@@ -26,7 +28,7 @@ function directionKey(d: Departure): string {
 // Přehled odjezdů ze zastávky. API je vrací už seřazené podle času
 // odjezdu (ne příjezdu) napříč všemi linkami -- tak cestující hned
 // vidí, co jede první, ať je to jakákoliv linka.
-export default function StopDepartures({ stopId }: Props) {
+export default function StopDepartures({ stopId, date, suffix }: Props) {
   const [departures, setDepartures] = useState<Departure[] | null | "error">(
     null
   );
@@ -36,7 +38,7 @@ export default function StopDepartures({ stopId }: Props) {
   useEffect(() => {
     let cancelled = false;
 
-    fetch(`/api/v1/stops/${stopId}/departures`)
+    fetch(`/api/v1/stops/${stopId}/departures?service_date=${date}`)
       .then((res) => {
         if (!res.ok) throw new Error();
         return res.json();
@@ -51,7 +53,7 @@ export default function StopDepartures({ stopId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [stopId]);
+  }, [stopId, date]);
 
   // Aktuální čas jen v prohlížeči (ne při renderu na serveru)
   // a každou minutu ho obnovíme, ať zvýraznění nejbližšího odjezdu sedí.
@@ -79,12 +81,13 @@ export default function StopDepartures({ stopId }: Props) {
 
   // Nejbližší odjezd od teď (v rámci dnešního jízdního řádu).
   const nextTripId = useMemo(() => {
-    if (now === null) return null;
+    // "Nejbližší" dává smysl jen u dnešního jízdního řádu.
+    if (now === null || date !== todayInCampus()) return null;
     const next = visible.find(
       (d) => toMinutes(d.departure_time, d.departure_day_offset) >= now
     );
     return next?.trip_id ?? null;
-  }, [visible, now]);
+  }, [visible, now, date]);
 
   return (
     <section className="mt-10" aria-labelledby="departures-heading">
@@ -107,7 +110,7 @@ export default function StopDepartures({ stopId }: Props) {
 
       {Array.isArray(departures) && departures.length === 0 && (
         <p className="mt-3 text-sm text-brand-black/70">
-          Z této zastávky momentálně neodjíždí žádný spoj.
+          V tento den z této zastávky neodjíždí žádný spoj.
         </p>
       )}
 
@@ -163,7 +166,7 @@ export default function StopDepartures({ stopId }: Props) {
                 return (
                   <li key={d.trip_id}>
                     <Link
-                      href={`/trips/${d.trip_id}`}
+                      href={`/trips/${d.trip_id}${suffix}`}
                       className={`group flex items-center gap-3 px-4 py-3 transition hover:bg-brand-blue/5 ${
                         isNext ? "bg-brand-green/20" : ""
                       }`}
@@ -193,6 +196,8 @@ export default function StopDepartures({ stopId }: Props) {
                         <span className="text-sm text-brand-black">
                           směr <span className="font-medium">{d.destination.name}</span>
                         </span>
+                        <StopStatus mode={d.stop_mode} platform={d.platform} />
+                        <NoticeTags notices={d.notices.filter((n) => n.code !== "request_stop" && n.code !== "temporary_platform")} />
                         {isNext && (
                           <span className="rounded-full bg-brand-green px-2 py-0.5 text-xs font-semibold text-brand-blue-dark">
                             nejbližší
