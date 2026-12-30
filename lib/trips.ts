@@ -24,7 +24,7 @@ export type StopTimeInput = {
 export type TripInput = { route_id: number; stops: StopTimeInput[] };
 
 // Ověřený vstup převedený na záznamy route_stops a minuty.
-type PreparedTrip = {
+export type PreparedTrip = {
   route_id: number;
   rows: { route_stop_id: number; arrival: number; departure: number }[];
 };
@@ -205,4 +205,16 @@ export function updateTrip(id: number, trip: PreparedTrip): boolean {
 
 export function deleteTrip(id: number): boolean {
   return db.prepare("DELETE FROM trips WHERE id = ?").run(id).changes > 0;
+}
+
+// Uloží celou dávku v jedné transakci: chyba kteréhokoli spoje vrátí
+// databázi do stavu před generováním.
+export function createTripsAtomically(trips: PreparedTrip[]): number[] {
+  const create = db.transaction(() => trips.map((trip) => {
+    const result = db.prepare("INSERT INTO trips (route_id) VALUES (?)").run(trip.route_id);
+    const tripId = Number(result.lastInsertRowid);
+    insertStopTimes(tripId, trip);
+    return tripId;
+  }));
+  return create.immediate();
 }
