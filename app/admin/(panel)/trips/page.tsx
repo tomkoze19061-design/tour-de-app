@@ -124,7 +124,7 @@ export default function AdminTripsPage() {
   const loadLine = useCallback(async (id: number) => {
     const [detail, lineTrips] = await Promise.all([
       apiCall<LineDetail>(`/api/v1/lines/${id}`),
-      apiCall<TripSummary[]>(`/api/v1/lines/${id}/trips`),
+      apiCall<TripSummary[]>(`/api/v1/lines/${id}/trips?view=base`),
     ]);
     if (detail.ok) {
       setLine(detail.data);
@@ -164,7 +164,7 @@ export default function AdminTripsPage() {
   }
 
   async function startEdit(tripId: number, asCopy = false) {
-    const result = await apiCall<TripDetail>(`/api/v1/trips/${tripId}`);
+    const result = await apiCall<TripDetail>(`/api/v1/trips/${tripId}?view=base`);
     if (!result.ok) {
       setNotice({ kind: "error", text: result.message });
       return;

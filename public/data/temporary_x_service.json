@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "Jízdní řád dočasné linky X. Tento soubor neurčuje, kdy je linka X v provozu; dostupnost a podmínky určuje dokument Dopravní novinky TdA. Identifikátory odpovídají stejnému modelu jako ve výchozích datech.",
+  "trips": [
+    { "id": 900101, "source_trip_id": "T90001225001", "line_ref": "L900", "route_ref": "R90001", "service_ref": "EVENT_X", "direction_id": 0, "headsign": "Syntax Square", "block_ref": "X01" },
+    { "id": 900201, "source_trip_id": "T90002231001", "line_ref": "L900", "route_ref": "R90002", "service_ref": "EVENT_X", "direction_id": 1, "headsign": "Ada Exchange", "block_ref": "X02" }
+  ],
+  "stop_times": [
+    { "trip_id": 900101, "stop_sequence": 1, "stop_name": "Ada Exchange", "arrival_time": "22:50", "departure_time": "22:50" },
+    { "trip_id": 900101, "stop_sequence": 2, "stop_name": "Library Loop", "arrival_time": "22:54", "departure_time": "22:55" },
+    { "trip_id": 900101, "stop_sequence": 3, "stop_name": "Kernel Hub", "arrival_time": "22:59", "departure_time": "22:59" },
+    { "trip_id": 900101, "stop_sequence": 4, "stop_name": "Syntax Square", "arrival_time": "23:04", "departure_time": "23:04" },
+    { "trip_id": 900201, "stop_sequence": 1, "stop_name": "Syntax Square", "arrival_time": "23:10", "departure_time": "23:10" },
+    { "trip_id": 900201, "stop_sequence": 2, "stop_name": "Kernel Hub", "arrival_time": "23:14", "departure_time": "23:14" },
+    { "trip_id": 900201, "stop_sequence": 3, "stop_name": "Ada Exchange", "arrival_time": "23:20", "departure_time": "23:20" }
+  ]
+}

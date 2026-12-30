@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Direction, TripSummary } from "@/lib/timetables";
+import { NoticeTags } from "@/components/Notices";
 
 type Props = {
   // null = ještě se načítá, "error" = API selhalo
@@ -7,6 +8,7 @@ type Props = {
   direction: Direction;
   directionLabel: string;
   lineColor: string;
+  suffix: string;
 };
 
 // Seznam spojů jednoho směru linky. Ukazujeme jen spoje vybraného
@@ -16,6 +18,7 @@ export default function LineTrips({
   direction,
   directionLabel,
   lineColor,
+  suffix,
 }: Props) {
   return (
     <section className="mt-12" aria-labelledby="line-trips-heading">
@@ -36,7 +39,7 @@ export default function LineTrips({
         </p>
       )}
 
-      {Array.isArray(trips) && <TripRows trips={trips} direction={direction} lineColor={lineColor} />}
+      {Array.isArray(trips) && <TripRows trips={trips} direction={direction} lineColor={lineColor} suffix={suffix} />}
     </section>
   );
 }
@@ -45,17 +48,19 @@ function TripRows({
   trips,
   direction,
   lineColor,
+  suffix,
 }: {
   trips: TripSummary[];
   direction: Direction;
   lineColor: string;
+  suffix: string;
 }) {
   const inDirection = trips.filter((t) => t.direction === direction);
 
   if (inDirection.length === 0) {
     return (
       <p className="mt-3 text-sm text-brand-black/70">
-        V tomto směru nejede žádný spoj.
+        V tento den v tomto směru nejede žádný spoj.
       </p>
     );
   }
@@ -65,7 +70,7 @@ function TripRows({
       {inDirection.map((trip) => (
         <li key={trip.id}>
           <Link
-            href={`/trips/${trip.id}`}
+            href={`/trips/${trip.id}${suffix}`}
             className="group flex items-center gap-4 px-4 py-3 transition hover:bg-brand-blue/5"
           >
             <span
@@ -84,6 +89,9 @@ function TripRows({
                   (následující den)
                 </span>
               )}
+              <span className="mt-1 flex flex-wrap gap-1">
+                <NoticeTags notices={trip.notices} />
+              </span>
             </span>
             <span className="shrink-0 text-sm font-medium text-brand-blue group-hover:underline">
               Detail spoje →

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getStopById, parseStopId } from "@/lib/stops";
 import { getStopDepartures } from "@/lib/timetables";
-import { isValidServiceDate } from "@/lib/time";
+import { isValidServiceDate, todayInCampus } from "@/lib/time";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -22,5 +22,5 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({ error: "Stop not found" }, { status: 404 });
   }
 
-  return NextResponse.json(getStopDepartures(id));
+  return NextResponse.json(getStopDepartures(id, serviceDate ?? todayInCampus()));
 }

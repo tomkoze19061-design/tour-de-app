@@ -45,7 +45,8 @@ const STOP_SELECT = `
          s.has_ticket_machine, s.map_x, s.map_y, s.has_bench, s.has_display,
          (SELECT COUNT(DISTINCT r.line_id)
             FROM route_stops rs JOIN routes r ON r.id = rs.route_id
-           WHERE rs.stop_id = s.id) AS line_count
+            JOIN lines l ON l.id = r.line_id
+           WHERE rs.stop_id = s.id AND l.number <> 'X') AS line_count
   FROM stops s
 `;
 

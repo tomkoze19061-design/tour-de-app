@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isAuthorized } from "@/lib/auth";
 import { parseStopId } from "@/lib/stops";
 import { getTripDetail } from "@/lib/timetables";
-import { isValidServiceDate } from "@/lib/time";
+import { isValidServiceDate, todayInCampus } from "@/lib/time";
 import { deleteTrip, tripExists, updateTrip, validateTripInput } from "@/lib/trips";
 import {
   readJson,
@@ -22,12 +22,14 @@ export async function GET(request: Request, { params }: Params) {
   const id = parseStopId((await params).id);
   if (id === null) return invalidId();
 
-  const serviceDate = new URL(request.url).searchParams.get("service_date");
+  const query = new URL(request.url).searchParams;
+  const serviceDate = query.get("service_date");
   if (!isValidServiceDate(serviceDate)) {
     return NextResponse.json({ error: "Invalid service_date" }, { status: 400 });
   }
 
-  const trip = getTripDetail(id);
+  const base = query.get("view") === "base" && isAuthorized(request);
+  const trip = getTripDetail(id, base ? null : serviceDate ?? todayInCampus());
   return trip ? NextResponse.json(trip) : notFound();
 }
 
@@ -43,7 +45,7 @@ export async function PUT(request: Request, { params }: Params) {
   try {
     const trip = validateTripInput(await readJson(request));
     if (!updateTrip(id, trip)) return notFound();
-    return NextResponse.json(getTripDetail(id));
+    return NextResponse.json(getTripDetail(id, null));
   } catch (error) {
     // Spoje vrací pro neplatná data 400 (viz zadání Správa spojů).
     if (error instanceof ValidationError) return validationErrorResponse(error.details, 400);

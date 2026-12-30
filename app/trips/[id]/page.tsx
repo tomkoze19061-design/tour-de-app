@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { TripDetail } from "@/lib/timetables";
 import LineBadge from "@/components/LineBadge";
+import DateSwitcher from "@/components/DateSwitcher";
+import { NoticeList, StopStatus } from "@/components/Notices";
+import { useServiceDate } from "@/lib/useServiceDate";
 import { lineTypeLabel } from "@/lib/lineDisplay";
 
 type State =
@@ -44,18 +47,29 @@ function TimeLabel({ time, dayOffset }: { time: string; dayOffset: number }) {
 }
 
 export default function TripDetailPage() {
+  // useSearchParams (zvolený den) vyžaduje Suspense.
+  return (
+    <Suspense>
+      <TripDetailPageContent />
+    </Suspense>
+  );
+}
+
+function TripDetailPageContent() {
   const params = useParams<{ id: string }>();
+  const { date, suffix } = useServiceDate();
   const [state, setState] = useState<State>({ status: "loading" });
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
+      setState({ status: "loading" });
       try {
-        const res = await fetch(`/api/v1/trips/${params.id}`);
+        const res = await fetch(`/api/v1/trips/${params.id}?service_date=${date}`);
         if (res.status === 400 || res.status === 404) {
           if (!cancelled) {
-            setState({ status: "error", message: "Spoj nebyl nalezen." });
+            setState({ status: "error", message: "Spoj neexistuje nebo v tento den nejede." });
           }
           return;
         }
@@ -71,7 +85,7 @@ export default function TripDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [params.id]);
+  }, [params.id, date]);
 
   if (state.status === "loading") {
     return (
@@ -86,6 +100,7 @@ export default function TripDetailPage() {
       <div className="mx-auto max-w-3xl px-6 py-16">
         <h1 className="text-2xl font-semibold text-brand-blue-dark">Spoj</h1>
         <p className="mt-4 text-brand-black/70">{state.message}</p>
+        <DateSwitcher />
         <Link
           href="/lines"
           className="mt-6 inline-block text-sm font-medium text-brand-blue hover:underline"
@@ -107,7 +122,7 @@ export default function TripDetailPage() {
   return (
     <div className="mx-auto max-w-3xl px-6 py-16">
       <Link
-        href={`/lines/${line.id}`}
+        href={`/lines/${line.id}${suffix}`}
         className="text-sm font-medium text-brand-blue hover:underline"
       >
         ← Linka {line.number} – {line.name}
@@ -125,6 +140,12 @@ export default function TripDetailPage() {
           </h1>
         </div>
       </div>
+
+      <DateSwitcher />
+      <p className="mt-3 text-sm font-medium text-brand-black/80">
+        {trip.wheelchair_accessible ? "♿ Spoj je bezbariérový" : "Spoj není bezbariérový"}
+      </p>
+      <NoticeList notices={trip.notices} />
 
       <dl className="mt-6 grid grid-cols-2 gap-3 rounded-xl border border-brand-blue/15 p-4 text-sm sm:grid-cols-4">
         <div>
@@ -200,7 +221,7 @@ export default function TripDetailPage() {
               </div>
 
               <Link
-                href={`/stops/${stop.stop.id}`}
+                href={`/stops/${stop.stop.id}${suffix}`}
                 className="group my-1 flex flex-1 items-center gap-4 rounded-lg py-3 pl-1 pr-2 transition hover:bg-brand-blue/5"
               >
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
@@ -211,7 +232,8 @@ export default function TripDetailPage() {
                   >
                     {stop.stop.name}
                   </span>
-                  {dwell > 0 && !isFirst && !isLast && (
+                  <StopStatus mode={stop.stop_mode} platform={stop.platform} />
+                  {dwell > 0 && !isFirst && !isLast && stop.stop_mode !== "pass_through" && (
                     <span className="rounded-full bg-brand-green/30 px-2 py-0.5 text-xs font-medium text-brand-blue-dark">
                       stojí {dwell} min
                     </span>
@@ -226,7 +248,9 @@ export default function TripDetailPage() {
                   )}
                 </span>
                 <span className="w-20 text-right font-semibold text-brand-black sm:w-24">
-                  {isLast ? (
+                  {stop.stop_mode === "pass_through" ? (
+                    <span className="text-sm font-normal text-red-700">projíždí</span>
+                  ) : isLast ? (
                     <span className="text-sm font-normal text-brand-black/50">konec</span>
                   ) : (
                     <TimeLabel
