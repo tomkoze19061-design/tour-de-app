@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import TripGenerator from "@/components/admin/TripGenerator";
 import {
   Alert,
   apiCall,
@@ -241,6 +242,17 @@ export default function AdminTripsPage() {
         </Panel>
       )}
 
+      {route && (
+        <TripGenerator
+          key={`generator-${route.id}`}
+          routeId={route.id}
+          stops={route.stops}
+          onSaved={async (result) => {
+            setNotice({ kind: "success", text: `Bylo uloženo ${result.trips.length} spojů; ${result.skipped.length} odjezdů se přeskočilo.` });
+            if (lineId !== null) await loadLine(lineId);
+          }}
+        />
+      )}
       {editing && route && (
         <TimetableEditor
           key={`${editing.tripId}-${routeId}`}
