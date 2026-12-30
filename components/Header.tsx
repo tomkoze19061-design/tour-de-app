@@ -20,6 +20,9 @@ export default function Header() {
           <Link href="/stops" className="hover:text-brand-green">
             Zastávky
           </Link>
+          <Link href="/map" className="hover:text-brand-green">
+            Mapa
+          </Link>
           <Link href="/lines" className="hover:text-brand-green">
             Linky
           </Link>
